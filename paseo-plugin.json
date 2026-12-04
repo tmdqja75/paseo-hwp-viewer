@@ -11,7 +11,8 @@
     ]
   ],
   "media": [
-    "assets/banner.png"
+    "assets/banner.png",
+    "assets/screenshot.png"
   ],
   "requirements": {
     "paseo": ">=0.18.0"
