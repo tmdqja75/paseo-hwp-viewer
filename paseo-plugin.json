@@ -1,0 +1,19 @@
+{
+  "id": "hwp-viewer",
+  "name": "HWP viewer",
+  "description": "Opens .hwp and .hwpx files from Files in a read-only page viewer",
+  "build": [
+    [
+      "npm",
+      "ci",
+      "--omit=dev",
+      "--ignore-scripts"
+    ]
+  ],
+  "media": [
+    "assets/banner.png"
+  ],
+  "requirements": {
+    "paseo": ">=0.18.0"
+  }
+}
