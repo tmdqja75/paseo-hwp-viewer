@@ -1,6 +1,6 @@
 Open an HWP or HWPX file from Files to read it in the Paseo desktop or web app. Mobile shows a platform notice.
 
-The reader opens at **Fit width**. Resizing the panel changes the fit percentage. Use **−**, **+**, or **100%** to set a manual zoom level, which stays active across resizes. Choose **Fit width** to resume automatic sizing. Wide pages can scroll horizontally.
+The reader opens at **Fit width**. Resizing the panel changes the fit percentage. Use **−**, **+**, or **100%** to set a manual zoom level, which stays active across resizes. Choose **Fit width** to resume automatic sizing. You can also pinch on a trackpad (macOS or Windows) or hold Ctrl and scroll the mouse wheel. The spot under the pointer stays in place as you zoom. Wide pages can scroll horizontally.
 
 The page field follows the first visible page. Use the arrows to move one page, or enter a page number and press Enter. An invalid entry returns to the current page.
 

@@ -1,6 +1,7 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Image, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { gap, keepPosition, maxZoom, minZoom, pageAt, pageInput, pageOffsets, scaleFor, stepZoom } from "./geometry";
+import { clampZoom, gap, maxZoom, minZoom, pageAt, pageInput, pageOffsets, scaleFor, scrollAfterZoom, stepZoom } from "./geometry";
+import { listenForPinch, type PinchTarget } from "./pinch";
 
 interface PageImage {
   width: number;
@@ -37,25 +38,57 @@ export function Reader({ pages, color }: { pages: PageImage[]; color: string }) 
   const [manual, setManual] = useState<number | null>(null);
   const [current, setCurrent] = useState(1);
   const [input, setInput] = useState<string | null>(null);
-  const offset = useRef(0);
+  const position = useRef({ x: 0, y: 0 });
   const layout = useRef<{ tops: number[]; scale: number } | null>(null);
+  // Viewport point to hold still on the next zoom: the cursor for a pinch, else the top centre.
+  const anchor = useRef<{ x: number; y: number } | null>(null);
   const widest = useMemo(() => pages.reduce((w, page) => Math.max(w, page.width), 1), [pages]);
   const scale = scaleFor(width, widest, manual);
   const tops = useMemo(() => pageOffsets(pages, scale), [pages, scale]);
 
+  const scaleNow = useRef(scale);
+  scaleNow.current = scale;
+
   useLayoutEffect(() => {
     const before = layout.current;
-    const y = before ? keepPosition(offset.current, before.tops, tops, scale / before.scale) : 0;
+    const next = before
+      ? scrollAfterZoom(position.current, anchor.current ?? { x: width / 2, y: 0 }, width, widest, before, { tops, scale })
+      : { x: 0, y: 0 };
     layout.current = { tops, scale };
-    offset.current = y;
-    scroll.current?.scrollTo({ y, animated: false });
+    anchor.current = null;
+    position.current = next;
+    scroll.current?.scrollTo({ ...next, animated: false });
   }, [tops]);
 
+  // Trackpad pinch and Ctrl+wheel. Events are merged into one zoom per animation frame.
+  useEffect(() => {
+    const node = scroll.current?.getScrollableNode?.() as PinchTarget | undefined;
+    if (!node?.addEventListener) return;
+    let pending: { factor: number; x: number; y: number } | null = null;
+    let frame = 0;
+    const stop = listenForPinch(node, (factor, x, y) => {
+      pending = { factor: (pending?.factor ?? 1) * factor, x, y };
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        const next = clampZoom(scaleNow.current * pending!.factor);
+        if (next !== scaleNow.current) {
+          anchor.current = { x: pending!.x, y: pending!.y };
+          setManual(next);
+        }
+        pending = null;
+      });
+    });
+    return () => {
+      stop();
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+
   function jump(page: number) {
-    offset.current = tops[page - 1];
+    position.current = { x: position.current.x, y: tops[page - 1] };
     setInput(null);
     setCurrent(page);
-    scroll.current?.scrollTo({ y: tops[page - 1], animated: false });
+    scroll.current?.scrollTo({ ...position.current, animated: false });
   }
 
   function submit() {
@@ -91,8 +124,8 @@ export function Reader({ pages, color }: { pages: PageImage[]; color: string }) 
     <ScrollView ref={scroll} style={scrollStyle} scrollEventThrottle={16}
       onLayout={e => setHeight(e.nativeEvent.layout.height)}
       onScroll={e => {
-        offset.current = e.nativeEvent.contentOffset.y;
-        const page = pageAt(tops, offset.current + 0.5);
+        position.current = { x: e.nativeEvent.contentOffset.x, y: e.nativeEvent.contentOffset.y };
+        const page = pageAt(tops, position.current.y + 0.5);
         setCurrent(page);
       }}>
       <View onLayout={e => setWidth(e.nativeEvent.layout.width)} />

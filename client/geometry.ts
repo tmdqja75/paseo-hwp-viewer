@@ -8,7 +8,7 @@ export function scaleFor(viewport: number, widest: number, manual: number | null
 
 export function stepZoom(scale: number, direction: 1 | -1) {
   const quarter = direction > 0 ? Math.floor(scale * 4) + 1 : Math.ceil(scale * 4) - 1;
-  return Math.max(minZoom, Math.min(maxZoom, quarter / 4));
+  return clampZoom(quarter / 4);
 }
 
 export function pageInput(input: string, count: number) {
@@ -40,4 +40,27 @@ export function pageAt(tops: number[], y: number) {
 export function keepPosition(y: number, before: number[], after: number[], ratio: number) {
   const page = pageAt(before, y) - 1;
   return after[page] + (y - before[page]) * ratio;
+}
+
+export function clampZoom(scale: number) {
+  return Math.max(minZoom, Math.min(maxZoom, scale));
+}
+
+/** Scale factor for one wheel event: trackpad pinch sends small deltas, a mouse notch is capped. */
+export function pinchFactor(deltaY: number, deltaMode: number) {
+  const pixels = deltaY * (deltaMode === 1 ? 16 : 1);
+  return Math.exp(-Math.max(-25, Math.min(25, pixels)) * 0.01);
+}
+
+interface Layout { tops: number[]; scale: number }
+
+/** Scroll offsets that keep the document point under `anchor` (viewport coordinates) in place. */
+export function scrollAfterZoom(scroll: { x: number; y: number }, anchor: { x: number; y: number },
+  viewport: number, widest: number, before: Layout, after: Layout) {
+  const left = (scale: number) => (Math.max(viewport, widest * scale + 2 * gap) - widest * scale) / 2;
+  const across = (scroll.x + anchor.x - left(before.scale)) / before.scale;
+  return {
+    x: Math.max(0, left(after.scale) + across * after.scale - anchor.x),
+    y: Math.max(0, keepPosition(scroll.y + anchor.y, before.tops, after.tops, after.scale / before.scale) - anchor.y),
+  };
 }

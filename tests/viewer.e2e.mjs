@@ -156,6 +156,7 @@ test('real RN Web page geometry, keyboard navigation, zoom and document lifecycl
     assert.ok(Math.abs(await width() - manualWidth) < 1);
     await button('Fit width').click();
     await page.waitForFunction(() => document.querySelector('[aria-label="Page 1"]').getBoundingClientRect().width < 540);
+    await checkPinch(page);
     assert.equal(await page.evaluate(() => window.renderCalls), 1);
     const {checkLifecycle} = await import('./panel-browser.mjs');
     await checkLifecycle(page,assert);
@@ -164,3 +165,54 @@ test('real RN Web page geometry, keyboard navigation, zoom and document lifecycl
     await browser.close();
   }
 });
+
+// Trackpad pinch: Chromium (macOS and Windows) sends ctrlKey wheel events, Safari sends gesture events.
+async function checkPinch(page) {
+  await page.setViewportSize({width:720,height:550});
+  await page.getByRole('button',{name:'Actual size',exact:true}).click();
+  const percent = () => page.evaluate(() => Number.parseInt([...document.querySelectorAll('div, span')]
+    .find(el => !el.children.length && /^\d+%$/.test(el.textContent) && !el.closest('[role="button"]')).textContent));
+  const spot = () => page.evaluate(() => {
+    const scroller = [...document.querySelectorAll('*')].find(el => el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflowY !== 'visible');
+    const box = scroller.getBoundingClientRect();
+    const x = box.left + box.width * 0.6, y = box.top + box.height * 0.6;
+    const pageEl = document.elementFromPoint(x, y).closest('[aria-label^="Page "]');
+    const r = pageEl.getBoundingClientRect();
+    return {x, y, label: pageEl.getAttribute('aria-label'), fx: (x - r.left) / r.width, fy: (y - r.top) / r.height};
+  });
+  const send = (type, init) => page.evaluate(([type, init]) => {
+    const scroller = [...document.querySelectorAll('*')].find(el => el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflowY !== 'visible');
+    const box = scroller.getBoundingClientRect();
+    const position = {clientX: box.left + box.width * 0.6, clientY: box.top + box.height * 0.6, bubbles: true, cancelable: true};
+    const event = type === 'wheel' ? new WheelEvent('wheel', {...position, ...init}) : Object.assign(new MouseEvent(type, position), init);
+    scroller.dispatchEvent(event);
+    return event.defaultPrevented;
+  }, [type, init]);
+  const settle = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+  assert.equal(await percent(), 100);
+  await page.evaluate(() => {
+    const scroller = [...document.querySelectorAll('*')].find(el => el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflowY !== 'visible');
+    scroller.scrollTop = 300;
+  });
+  await settle();
+  const before = await spot();
+  for (let i = 0; i < 5; i++) assert.equal(await send('wheel', {deltaY: -10, ctrlKey: true}), true);
+  await settle();
+  const zoomed = await percent();
+  assert.ok(zoomed > 140 && zoomed < 175, String(zoomed));
+  const after = await spot();
+  assert.equal(after.label, before.label);
+  assert.ok(Math.abs(after.fx - before.fx) < 0.02 && Math.abs(after.fy - before.fy) < 0.02, JSON.stringify({before, after}));
+
+  // An ordinary scroll still scrolls and does not zoom.
+  assert.equal(await send('wheel', {deltaY: -10}), false);
+  await settle();
+  assert.equal(await percent(), zoomed);
+
+  assert.equal(await send('gesturestart', {scale: 1}), true);
+  assert.equal(await send('gesturechange', {scale: 0.5}), true);
+  await settle();
+  assert.ok(Math.abs(await percent() - zoomed / 2) <= 1);
+  await page.getByRole('button',{name:'Fit width',exact:true}).click();
+}

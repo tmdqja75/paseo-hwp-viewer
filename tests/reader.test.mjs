@@ -27,3 +27,22 @@ test('zoom keeps the reading position inside the current page', () => {
   assert.equal(model.keepPosition(100, before, after, 2), 192);
   assert.equal(model.keepPosition(0, before, after, 2), 0);
 });
+test('pinch and Ctrl+wheel zoom smoothly, cap a mouse notch, and stay within 25%..400%', () => {
+  assert.ok(model.pinchFactor(-4, 0) > 1 && model.pinchFactor(-4, 0) < 1.05);
+  assert.ok(model.pinchFactor(4, 0) < 1);
+  assert.equal(model.pinchFactor(-100, 0), model.pinchFactor(-1000, 0));
+  assert.equal(model.pinchFactor(-3, 1), model.pinchFactor(-48, 0));
+  assert.equal(model.clampZoom(9), 4);
+  assert.equal(model.clampZoom(0.1), 0.25);
+});
+test('zooming keeps the document point under the cursor in place', () => {
+  const pages = [{height:1000},{height:1000}];
+  const before = {tops: model.pageOffsets(pages, 1), scale: 1};
+  const after = {tops: model.pageOffsets(pages, 2), scale: 2};
+  // 800px viewport, 600px-wide page: at 100% the page is centred (left 100); at 200% the strip is 1216 wide (left 8).
+  const next = model.scrollAfterZoom({x: 0, y: 1100}, {x: 400, y: 200}, 800, 600, before, after);
+  // Cursor was over page 2, 292px down and 300px across. At 200% page 2 starts at 2008, so that point is at 2008+584 down and 8+600 across.
+  assert.deepEqual(next, {x: 8 + 600 - 400, y: 2008 + 584 - 200});
+  // Toolbar zoom anchors at the top centre and keeps the old behaviour vertically.
+  assert.equal(model.scrollAfterZoom({x: 0, y: 100}, {x: 400, y: 0}, 800, 600, before, after).y, model.keepPosition(100, before.tops, after.tops, 2));
+});
