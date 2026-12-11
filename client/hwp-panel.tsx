@@ -1,61 +1,43 @@
 import { type PluginFilePanelProps, useFileBytes, useRpc } from "@getpaseo/plugin/client";
-import { DocumentFrame, Loading } from "@getpaseo/plugin/client/ui";
+import { Loading } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { renderHwpRpc } from "../shared/hwp";
-import { htmlBlobUrl, revokeBlobUrl } from "./web";
+import { documentQuery } from "./document-query";
+import { Reader } from "./reader";
+import { safePage } from "./safe-page";
 
-const messageStyle = { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 } as const;
-
-function pagesHtml(pages: string[]) {
-  const body = pages.map((svg) => `<div class="page">${svg}</div>`).join("");
-  return `<!doctype html><meta charset="utf-8"><style>
-body{margin:0;padding:16px;background:#525659;display:flex;flex-direction:column;align-items:center;gap:16px}
-.page{background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4);max-width:100%}
-.page svg{display:block;max-width:100%;height:auto}
-</style>${body}`;
+function Message({ color, text }: { color: string; text: string }) {
+  return (
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
+      <Text style={{ color }}>{text}</Text>
+    </View>
+  );
 }
 
-export function HwpPanel({ file, theme }: PluginFilePanelProps) {
-  const bytes = useFileBytes(file);
+type FileProps = Pick<PluginFilePanelProps, "file" | "theme">;
+
+function RenderedDocument({ bytes, theme }: Pick<FileProps, "theme"> & { bytes: Uint8Array }) {
   const render = useRpc(renderHwpRpc);
-  const ready = bytes.status === "ready" ? bytes.bytes : null;
-  const pages = useQuery({
-    queryKey: ["hwp-viewer", file.path, ready],
-    queryFn: () => render(ready!),
-    enabled: ready !== null,
-    staleTime: Infinity,
-  });
+  const options = documentQuery(bytes, render, safePage);
+  const pages = useQuery(options);
+  if (pages.error) return <Message color={theme.colors.statusDanger} text={pages.error.message} />;
+  if (!pages.data) return <Loading />;
+  return <Reader key={options.queryKey[1]} pages={pages.data} color={theme.colors.foreground} />;
+}
 
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!pages.data) return;
-    const next = htmlBlobUrl(pagesHtml(pages.data.pages));
-    setUrl(next);
-    return () => {
-      if (next) revokeBlobUrl(next);
-    };
-  }, [pages.data]);
+function WebDocument({ file, theme }: FileProps) {
+  const bytes = useFileBytes(file);
+  if (bytes.status === "error") {
+    return <Message color={theme.colors.statusDanger} text={bytes.error.message} />;
+  }
+  if (bytes.status === "loading") return <Loading />;
+  return <RenderedDocument bytes={bytes.bytes} theme={theme} />;
+}
 
-  const error =
-    bytes.status === "error" ? bytes.error : pages.error;
-  if (error) {
-    return (
-      <View style={messageStyle}>
-        <Text style={{ color: theme.colors.statusDanger }}>{error.message}</Text>
-      </View>
-    );
+export function HwpPanel({ file, theme, layout }: PluginFilePanelProps) {
+  if (layout.platform !== "web") {
+    return <Message color={theme.colors.foregroundMuted} text="HWP preview is available on desktop and web only." />;
   }
-  if (pages.data && !url) {
-    return (
-      <View style={messageStyle}>
-        <Text style={{ color: theme.colors.foregroundMuted }}>
-          HWP preview is available on desktop and web only.
-        </Text>
-      </View>
-    );
-  }
-  if (!url) return <Loading />;
-  return <DocumentFrame url={url} testID="hwp-panel" />;
+  return <WebDocument key={file.path} file={file} theme={theme} />;
 }

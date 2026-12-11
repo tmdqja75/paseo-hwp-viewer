@@ -1,0 +1,111 @@
+import { SaxesParser } from "saxes";
+
+const namespace = "http://www.w3.org/2000/svg";
+const geometry = new Set(["rect", "circle", "ellipse", "line", "path", "polygon", "polyline"]);
+const drawing = new Set([...geometry, "g", "text"]);
+const dimensions = new Set(["x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "dx", "dy",
+  "width", "height", "font-size", "stroke-width", "opacity", "fill-opacity", "stroke-opacity", "letter-spacing"]);
+const numberPattern = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+const escaped: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
+
+function escapeXml(value: string) {
+  return value.replace(/[&<>"]/g, ch => escaped[ch]);
+}
+
+function invalid(): never {
+  throw new Error("Cannot preview this page: invalid or unsupported SVG.");
+}
+
+function pageDimension(input: string) {
+  const size = Number(input);
+  if (!numberPattern.test(input) || size < 1 || size > 16384) invalid();
+  return size;
+}
+
+function allowedChild(parent: string, child: string) {
+  switch (parent) {
+    case "svg": return drawing.has(child) || child === "defs";
+    case "g": return drawing.has(child);
+    case "defs": return child === "clipPath";
+    case "clipPath": return geometry.has(child);
+    case "text":
+    case "tspan": return child === "tspan";
+    default: return false;
+  }
+}
+
+function allowedAttribute(element: string, attr: string, value: string, parent: string) {
+  if (dimensions.has(attr)) return numberPattern.test(value) && Math.abs(Number(value)) <= 65536;
+  switch (attr) {
+    case "fill":
+    case "stroke": return /^(?:#[a-fA-F0-9]{3,8}|none|black|white|transparent)$/.test(value);
+    case "clip-path": return element === "g" && parent !== "clipPath" && /^url\(#[A-Za-z][\w-]{0,79}\)$/.test(value);
+    case "id": return element === "clipPath" && /^[A-Za-z][\w-]{0,79}$/.test(value);
+    case "font-family": return value.length <= 2048 && /^[\p{L}\p{M}\p{N} ,'"_-]+$/u.test(value);
+    case "font-style": return /^(normal|italic|oblique)$/.test(value);
+    case "font-weight": return /^(bold|normal|[1-9]00)$/.test(value);
+    case "text-anchor": return /^(middle|start|end)$/.test(value);
+    case "text-decoration": return /^(none|underline|line-through|overline)$/.test(value);
+    case "stroke-linecap": return /^(butt|round|square)$/.test(value);
+    case "stroke-linejoin": return /^(bevel|round|miter)$/.test(value);
+    case "points":
+    case "stroke-dasharray": return /^[0-9eE.,+\s-]+$/.test(value);
+    case "d": return element === "path" && /^[MmZzLlHhVvCcSsQqTtAa0-9eE.,+\s-]+$/.test(value);
+    case "transform": return /^(?:(?:translate|rotate|scale|matrix|skewX|skewY)\([+0-9eE.,\s-]+\)\s*)+$/.test(value);
+    default: return false;
+  }
+}
+
+/** Decode XML tokens, then serialize a passive subset into a new image source. */
+export function safePage(svg: string) {
+  if (svg.length > 8 * 1024 * 1024) invalid();
+  const parser = new SaxesParser({ xmlns: true });
+  const parts: string[] = [];
+  // An empty stack entry suppresses the entire unsupported subtree.
+  const stack: string[] = [];
+  let width = 0;
+  let height = 0;
+  let elements = 0;
+
+  parser.on("error", invalid);
+  parser.on("doctype", invalid);
+  parser.on("processinginstruction", invalid);
+  parser.on("opentag", tag => {
+    if (++elements > 50000 || stack.length >= 64) invalid();
+    const parent = stack[stack.length - 1];
+    if (!stack.length) {
+      if (tag.local !== "svg" || tag.uri !== namespace) invalid();
+      width = pageDimension(tag.attributes.width?.value ?? "");
+      height = pageDimension(tag.attributes.height?.value ?? "");
+      let viewBox = `0 0 ${width} ${height}`;
+      if (tag.attributes.viewBox) {
+        const coords = tag.attributes.viewBox.value.trim().split(/[\s,]+/);
+        if (coords.length !== 4 || !coords.every(v => numberPattern.test(v) && Math.abs(Number(v)) <= 65536)
+          || Number(coords[2]) <= 0 || Number(coords[3]) <= 0) invalid();
+        viewBox = coords.map(Number).join(" ");
+      }
+      parts.push(`<svg xmlns="${namespace}" width="${width}" height="${height}" viewBox="${viewBox}">`);
+      stack.push("svg");
+    } else if (tag.uri === namespace && allowedChild(parent, tag.local)) {
+      const attrs = Object.values(tag.attributes)
+        .filter(a => !a.uri && allowedAttribute(tag.local, a.local, a.value, parent))
+        .map(a => ` ${a.local}="${escapeXml(a.value)}"`);
+      parts.push(`<${tag.local}${attrs.join("")}>`);
+      stack.push(tag.local);
+    } else {
+      stack.push("");
+    }
+  });
+  parser.on("closetag", () => {
+    const element = stack.pop();
+    if (element) parts.push(`</${element}>`);
+  });
+  function addText(value: string) {
+    const parent = stack[stack.length - 1];
+    if (parent === "text" || parent === "tspan") parts.push(escapeXml(value));
+  }
+  parser.on("text", addText);
+  parser.on("cdata", addText);
+  parser.write(svg).close();
+  return { width, height, uri: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(parts.join("")) };
+}

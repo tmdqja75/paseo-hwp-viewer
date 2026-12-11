@@ -13,7 +13,8 @@
     "assets/"
   ],
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs"
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.18.2",
@@ -26,7 +27,8 @@
     "zod": "^4.4.3"
   },
   "dependencies": {
-    "@rhwp/core": "0.9.1"
+    "@rhwp/core": "0.9.1",
+    "saxes": "6.0.0"
   },
   "description": "Paseo plugin that opens .hwp and .hwpx files in a read-only viewer",
   "license": "MIT"
