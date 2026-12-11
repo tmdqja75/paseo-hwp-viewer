@@ -1,6 +1,6 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Image, Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { gap, maxZoom, minZoom, pageAt, pageInput, pageOffsets, scaleFor, stepZoom } from "./geometry";
+import { gap, keepPosition, maxZoom, minZoom, pageAt, pageInput, pageOffsets, scaleFor, stepZoom } from "./geometry";
 
 interface PageImage {
   width: number;
@@ -37,17 +37,22 @@ export function Reader({ pages, color }: { pages: PageImage[]; color: string }) 
   const [manual, setManual] = useState<number | null>(null);
   const [current, setCurrent] = useState(1);
   const [input, setInput] = useState<string | null>(null);
-  const active = useRef(1);
+  const offset = useRef(0);
+  const layout = useRef<{ tops: number[]; scale: number } | null>(null);
   const widest = useMemo(() => pages.reduce((w, page) => Math.max(w, page.width), 1), [pages]);
   const scale = scaleFor(width, widest, manual);
   const tops = useMemo(() => pageOffsets(pages, scale), [pages, scale]);
 
   useLayoutEffect(() => {
-    scroll.current?.scrollTo({ y: tops[active.current - 1] ?? 0, animated: false });
+    const before = layout.current;
+    const y = before ? keepPosition(offset.current, before.tops, tops, scale / before.scale) : 0;
+    layout.current = { tops, scale };
+    offset.current = y;
+    scroll.current?.scrollTo({ y, animated: false });
   }, [tops]);
 
   function jump(page: number) {
-    active.current = page;
+    offset.current = tops[page - 1];
     setInput(null);
     setCurrent(page);
     scroll.current?.scrollTo({ y: tops[page - 1], animated: false });
@@ -86,8 +91,8 @@ export function Reader({ pages, color }: { pages: PageImage[]; color: string }) 
     <ScrollView ref={scroll} style={scrollStyle} scrollEventThrottle={16}
       onLayout={e => setHeight(e.nativeEvent.layout.height)}
       onScroll={e => {
-        const page = pageAt(tops, e.nativeEvent.contentOffset.y + 0.5);
-        active.current = page;
+        offset.current = e.nativeEvent.contentOffset.y;
+        const page = pageAt(tops, offset.current + 0.5);
         setCurrent(page);
       }}>
       <View onLayout={e => setWidth(e.nativeEvent.layout.width)} />

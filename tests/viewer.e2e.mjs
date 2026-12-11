@@ -119,6 +119,11 @@ test('real RN Web page geometry, keyboard navigation, zoom and document lifecycl
     const width = () => image.evaluate(el => el.getBoundingClientRect().width);
     await pageIs(1);
     await image.waitFor();
+    // v0.1.0 inlined every page into one document, so clip IDs collided across pages.
+    assert.equal(await page.locator('svg, clipPath').count(), 0);
+    for (const n of [1, 2, 3]) {
+      assert.match(await page.getByLabel('Page ' + n, {exact:true}).first().evaluate(el => el.outerHTML), /data:image\/svg\+xml/);
+    }
     const startWidth = await width();
     assert.ok(startWidth > 650 && startWidth < 720);
     await button('Next page').click();

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { safePage } from '../client/safe-page.ts';
+import { previewPage, safePage } from '../client/safe-page.ts';
 
 const ns = 'http://www.w3.org/2000/svg';
 const wrap = (body, attrs = '') => `<svg xmlns="${ns}" width="512" height="720" ${attrs}>${body}</svg>`;
@@ -86,4 +86,23 @@ test('keeps rhwp glyph width and oblique styling, rejects other values', () => {
   const clean = output(wrap('<text textLength="8.05" lengthAdjust="spacingAndGlyphs" font-style="oblique 18.418deg">a</text><text textLength="1e99" lengthAdjust="x" font-style="oblique url(x)">b</text>'));
   for (const s of ['textLength="8.05"', 'lengthAdjust="spacingAndGlyphs"', 'font-style="oblique 18.418deg"']) assert.ok(clean.includes(s), s);
   assert.doesNotMatch(clean, /1e99|lengthAdjust="x"|url/);
+});
+
+test('shapes with an unsupported fill are left unfilled instead of turning black', () => {
+  const clean = output(wrap('<rect fill="url(#g)" width="5" height="5"/><path d="M0 0" fill="rgb(1,2,3)" fill-rule="evenodd" clip-rule="x"/><text fill="url(#g)">글</text>'));
+  assert.match(clean, /<rect fill="none" width="5" height="5">/);
+  assert.match(clean, /<path d="M0 0" fill="none" fill-rule="evenodd">/);
+  assert.match(clean, /<text>글<\/text>/);
+  assert.doesNotMatch(clean, /url|rgb|clip-rule/);
+});
+
+test('a page that cannot be previewed becomes a placeholder of the same size', () => {
+  const big = `<svg xmlns="${ns}" width="600" height="800"><!DOCTYPE x></svg>`;
+  const page = previewPage(big, 7);
+  assert.equal(page.width, 600);
+  assert.equal(page.height, 800);
+  assert.match(decodeURIComponent(page.uri.split(',', 2)[1]), /Page 7 could not be previewed/);
+  const fallback = previewPage('not svg', 2);
+  assert.ok(fallback.width > 700 && fallback.height > 1000);
+  assert.deepEqual(previewPage(wrap('<text>ok</text>'), 1), safePage(wrap('<text>ok</text>')));
 });

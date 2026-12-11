@@ -35,3 +35,9 @@ export function pageAt(tops: number[], y: number) {
   }
   return Math.max(1, low);
 }
+
+/** The scroll offset that keeps the same spot of the same page in view after a scale change. */
+export function keepPosition(y: number, before: number[], after: number[], ratio: number) {
+  const page = pageAt(before, y) - 1;
+  return after[page] + (y - before[page]) * ratio;
+}

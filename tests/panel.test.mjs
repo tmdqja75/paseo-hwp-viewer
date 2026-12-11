@@ -69,3 +69,16 @@ test("empty files and page preparation failures surface as query errors", async 
   await assert.rejects(client.fetchQuery(invalid), /Invalid page/);
   client.clear();
 });
+
+test("pages are prepared in slices and closing the panel stops preparation", async () => {
+  const prepared = [];
+  const options = documentQuery(new Uint8Array([3]), async () => ({ pages: ["a", "b", "c", "d"] }),
+    (svg, index) => { prepared.push([svg, index]); return { uri: svg, width: 1, height: 1 }; });
+  const controller = new AbortController();
+  const result = options.queryFn({ signal: controller.signal });
+  await new Promise(resolve => setImmediate(resolve));
+  controller.abort();
+  await assert.rejects(result);
+  assert.ok(prepared.length >= 1 && prepared.length < 4, String(prepared.length));
+  assert.deepEqual(prepared[0], ["a", 0]);
+});

@@ -21,3 +21,9 @@ test('mixed page heights and gaps have deterministic jump and scroll positions',
   assert.deepEqual(tops, [0,68,201]);
   for (const [y,page] of [[0,1],[67,1],[68,2],[200,2],[201,3],[1000,3]]) assert.equal(model.pageAt(tops,y),page);
 });
+test('zoom keeps the reading position inside the current page', () => {
+  const before = model.pageOffsets([{height:120},{height:250},{height:60}], 0.5);
+  const after = model.pageOffsets([{height:120},{height:250},{height:60}], 1);
+  assert.equal(model.keepPosition(100, before, after, 2), 192);
+  assert.equal(model.keepPosition(0, before, after, 2), 0);
+});

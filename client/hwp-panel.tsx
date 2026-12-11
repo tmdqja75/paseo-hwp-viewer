@@ -5,7 +5,7 @@ import { Text, View } from "react-native";
 import { renderHwpRpc } from "../shared/hwp";
 import { documentQuery } from "./document-query";
 import { Reader } from "./reader";
-import { safePage } from "./safe-page";
+import { previewPage } from "./safe-page";
 
 function Message({ color, text }: { color: string; text: string }) {
   return (
@@ -19,7 +19,7 @@ type FileProps = Pick<PluginFilePanelProps, "file" | "theme">;
 
 function RenderedDocument({ bytes, theme }: Pick<FileProps, "theme"> & { bytes: Uint8Array }) {
   const render = useRpc(renderHwpRpc);
-  const options = documentQuery(bytes, render, safePage);
+  const options = documentQuery(bytes, render, (svg, index) => previewPage(svg, index + 1));
   const pages = useQuery(options);
   if (pages.error) return <Message color={theme.colors.statusDanger} text={pages.error.message} />;
   if (!pages.data) return <Loading />;

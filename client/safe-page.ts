@@ -47,6 +47,8 @@ function allowedAttribute(element: string, attr: string, value: string, parent: 
     case "font-weight": return /^(bold|normal|[1-9]00)$/.test(value);
     case "text-anchor": return /^(middle|start|end)$/.test(value);
     case "text-decoration": return /^(none|underline|line-through|overline)$/.test(value);
+    case "fill-rule":
+    case "clip-rule": return /^(nonzero|evenodd)$/.test(value);
     case "stroke-linecap": return /^(butt|round|square)$/.test(value);
     case "stroke-linejoin": return /^(bevel|round|miter)$/.test(value);
     case "points":
@@ -88,9 +90,12 @@ export function safePage(svg: string) {
       parts.push(`<svg xmlns="${namespace}" width="${width}" height="${height}" viewBox="${viewBox}">`);
       stack.push("svg");
     } else if (tag.uri === namespace && allowedChild(parent, tag.local)) {
-      const attrs = Object.values(tag.attributes)
-        .filter(a => !a.uri && allowedAttribute(tag.local, a.local, a.value, parent))
-        .map(a => ` ${a.local}="${escapeXml(a.value)}"`);
+      // SVG fills shapes black by default, so an unsupported fill (gradient, pattern) becomes none.
+      const attrs = Object.values(tag.attributes).flatMap(a => {
+        if (a.uri) return [];
+        if (allowedAttribute(tag.local, a.local, a.value, parent)) return [` ${a.local}="${escapeXml(a.value)}"`];
+        return a.local === "fill" && geometry.has(tag.local) ? [' fill="none"'] : [];
+      });
       parts.push(`<${tag.local}${attrs.join("")}>`);
       stack.push(tag.local);
     } else {
@@ -109,4 +114,23 @@ export function safePage(svg: string) {
   parser.on("cdata", addText);
   parser.write(svg).close();
   return { width, height, uri: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(parts.join("")) };
+}
+
+const a4 = { width: 793.7, height: 1122.5 };
+
+/** safePage, or a same-size notice page when this page cannot be previewed. */
+export function previewPage(svg: string, pageNumber: number) {
+  try {
+    return safePage(svg);
+  } catch {
+    const root = /<svg\b[^>]*>/.exec(svg.slice(0, 4096))?.[0] ?? "";
+    const size = (name: string) => {
+      const value = Number(new RegExp(`\\s${name}="([\\d.]+)"`).exec(root)?.[1]);
+      return value >= 1 && value <= 16384 ? value : undefined;
+    };
+    const width = size("width") ?? a4.width;
+    const height = size("height") ?? a4.height;
+    return safePage(`<svg xmlns="${namespace}" width="${width}" height="${height}"><text x="${width / 2}" y="${height / 2}" `
+      + `text-anchor="middle" font-size="16" fill="#555555">Page ${pageNumber} could not be previewed</text></svg>`);
+  }
 }

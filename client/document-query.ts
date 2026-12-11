@@ -8,7 +8,7 @@ let nextVersion = 0;
 export function documentQuery<Page>(
   bytes: Uint8Array,
   render: (bytes: Uint8Array) => Promise<{ pages: string[] }>,
-  prepare: (svg: string) => Page,
+  prepare: (svg: string, index: number) => Page,
 ) {
   let version = versions.get(bytes);
   if (version === undefined) {
@@ -22,7 +22,14 @@ export function documentQuery<Page>(
       // hwp.render cannot abort server work. Skip client processing on close or replacement.
       signal.throwIfAborted();
       if (!pages.length) throw new Error("The document has no pages to display.");
-      return pages.map(prepare);
+      // Prepare one page per task so a long document doesn't freeze the app, and stop when closed.
+      const prepared: Page[] = [];
+      for (const [index, svg] of pages.entries()) {
+        if (index) await new Promise(resolve => setTimeout(resolve, 0));
+        signal.throwIfAborted();
+        prepared.push(prepare(svg, index));
+      }
+      return prepared;
     },
     staleTime: Infinity,
     gcTime: 0,
