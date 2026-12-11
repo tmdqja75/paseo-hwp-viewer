@@ -10,9 +10,9 @@ paseo plugin add git:tmdqja75/paseo-hwp-viewer
 
 The daemon needs `npm` on its PATH; installation runs `npm ci --omit=dev` to fetch `@rhwp/core`.
 
-## Everyday reader prototype
+## Reading
 
-Open a document at fit width, choose a manual zoom level, or jump to a page using the controls described in [OVERVIEW.md](OVERVIEW.md). The prototype targets the web and desktop web renderer. The changes in this checkout are for local testing.
+Documents open at fit width. Zoom in or out, switch to 100%, or jump to a page using the controls described in [OVERVIEW.md](OVERVIEW.md). The viewer works in the Paseo desktop and web apps.
 
 ## Develop
 
