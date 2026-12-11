@@ -41,6 +41,11 @@ function panelModules() {
       modules.push(JSON.stringify(key) + ': function(require,exports){' + outputText + '}');
     }
   }
+  // safe-page.ts imports saxes; ship it and its xmlchars dependencies as CommonJS modules.
+  for (const key of ['saxes', 'xmlchars/xml/1.0/ed5', 'xmlchars/xml/1.1/ed2', 'xmlchars/xmlns/1.0/ed3']) {
+    const file = path.join(repo, 'node_modules', key === 'saxes' ? 'saxes/saxes.js' : key + '.js');
+    modules.push(JSON.stringify(key) + ': function(require,exports){' + fs.readFileSync(file, 'utf8') + '\n}');
+  }
   return 'window.panelModules = {' + modules.join(',') + '}';
 }
 
