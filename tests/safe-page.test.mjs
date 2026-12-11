@@ -74,3 +74,16 @@ test('preserves page geometry and Korean glyphs after real HWP and HWPX byte rou
     else globalThis.measureTextWidth = previous;
   }
 });
+
+test('pages sharing clip IDs each keep their own clip definition', () => {
+  const page = y => output(wrap(`<defs><clipPath id="cell-clip-13"><rect y="${y}" width="10" height="10"/></clipPath></defs><g clip-path="url(#cell-clip-13)"><text>칸</text></g>`));
+  assert.match(page(5), /<rect y="5"/);
+  assert.match(page(500), /<rect y="500"/);
+  assert.doesNotMatch(page(500), /y="5"/);
+});
+
+test('keeps rhwp glyph width and oblique styling, rejects other values', () => {
+  const clean = output(wrap('<text textLength="8.05" lengthAdjust="spacingAndGlyphs" font-style="oblique 18.418deg">a</text><text textLength="1e99" lengthAdjust="x" font-style="oblique url(x)">b</text>'));
+  for (const s of ['textLength="8.05"', 'lengthAdjust="spacingAndGlyphs"', 'font-style="oblique 18.418deg"']) assert.ok(clean.includes(s), s);
+  assert.doesNotMatch(clean, /1e99|lengthAdjust="x"|url/);
+});

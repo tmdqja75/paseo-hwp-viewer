@@ -4,7 +4,7 @@ const namespace = "http://www.w3.org/2000/svg";
 const geometry = new Set(["rect", "circle", "ellipse", "line", "path", "polygon", "polyline"]);
 const drawing = new Set([...geometry, "g", "text"]);
 const dimensions = new Set(["x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "dx", "dy",
-  "width", "height", "font-size", "stroke-width", "opacity", "fill-opacity", "stroke-opacity", "letter-spacing"]);
+  "width", "height", "font-size", "stroke-width", "opacity", "fill-opacity", "stroke-opacity", "letter-spacing", "textLength"]);
 const numberPattern = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 const escaped: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
 
@@ -42,7 +42,8 @@ function allowedAttribute(element: string, attr: string, value: string, parent: 
     case "clip-path": return element === "g" && parent !== "clipPath" && /^url\(#[A-Za-z][\w-]{0,79}\)$/.test(value);
     case "id": return element === "clipPath" && /^[A-Za-z][\w-]{0,79}$/.test(value);
     case "font-family": return value.length <= 2048 && /^[\p{L}\p{M}\p{N} ,'"_-]+$/u.test(value);
-    case "font-style": return /^(normal|italic|oblique)$/.test(value);
+    case "font-style": return /^(normal|italic|oblique(?: [+-]?\d+(?:\.\d+)?deg)?)$/.test(value);
+    case "lengthAdjust": return /^(spacing|spacingAndGlyphs)$/.test(value);
     case "font-weight": return /^(bold|normal|[1-9]00)$/.test(value);
     case "text-anchor": return /^(middle|start|end)$/.test(value);
     case "text-decoration": return /^(none|underline|line-through|overline)$/.test(value);
