@@ -2,7 +2,9 @@ import { SaxesParser } from "saxes";
 
 const namespace = "http://www.w3.org/2000/svg";
 const geometry = new Set(["rect", "circle", "ellipse", "line", "path", "polygon", "polyline"]);
-const drawing = new Set([...geometry, "g", "text"]);
+const drawing = new Set([...geometry, "g", "text", "image"]);
+// Only pictures embedded in the page as base64 rasters. An SVG-as-image document cannot fetch anything.
+const embeddedPicture = /^data:image\/(?:png|jpeg|gif|webp|bmp);base64,[A-Za-z0-9+/]+={0,2}$/;
 const dimensions = new Set(["x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "dx", "dy",
   "width", "height", "font-size", "stroke-width", "opacity", "fill-opacity", "stroke-opacity", "letter-spacing", "textLength"]);
 const numberPattern = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
@@ -40,6 +42,8 @@ function allowedAttribute(element: string, attr: string, value: string, parent: 
     case "fill":
     case "stroke": return /^(?:#[a-fA-F0-9]{3,8}|none|black|white|transparent)$/.test(value);
     case "clip-path": return element === "g" && parent !== "clipPath" && /^url\(#[A-Za-z][\w-]{0,79}\)$/.test(value);
+    case "href": return element === "image" && embeddedPicture.test(value);
+    case "preserveAspectRatio": return element === "image" && /^(?:none|xM(?:in|id|ax)YM(?:in|id|ax)(?: meet| slice)?)$/.test(value);
     case "id": return element === "clipPath" && /^[A-Za-z][\w-]{0,79}$/.test(value);
     case "font-family": return value.length <= 2048 && /^[\p{L}\p{M}\p{N} ,'"_-]+$/u.test(value);
     case "font-style": return /^(normal|italic|oblique(?: [+-]?\d+(?:\.\d+)?deg)?)$/.test(value);
@@ -61,7 +65,8 @@ function allowedAttribute(element: string, attr: string, value: string, parent: 
 
 /** Decode XML tokens, then serialize a passive subset into a new image source. */
 export function safePage(svg: string) {
-  if (svg.length > 8 * 1024 * 1024) invalid();
+  // Room for pages with large embedded photos.
+  if (svg.length > 48 * 1024 * 1024) invalid();
   const parser = new SaxesParser({ xmlns: true });
   const parts: string[] = [];
   // An empty stack entry suppresses the entire unsupported subtree.
@@ -89,7 +94,8 @@ export function safePage(svg: string) {
       }
       parts.push(`<svg xmlns="${namespace}" width="${width}" height="${height}" viewBox="${viewBox}">`);
       stack.push("svg");
-    } else if (tag.uri === namespace && allowedChild(parent, tag.local)) {
+    } else if (tag.uri === namespace && allowedChild(parent, tag.local)
+      && (tag.local !== "image" || embeddedPicture.test(tag.attributes.href?.value ?? ""))) {
       // SVG fills shapes black by default, so an unsupported fill (gradient, pattern) becomes none.
       const attrs = Object.values(tag.attributes).flatMap(a => {
         if (a.uri) return [];

@@ -28,7 +28,7 @@ npm run typecheck
 
 `index.client.tsx` registers the panel for HWP and HWPX. The panel reads the selected file and uses the existing `hwp.render` RPC. The daemon uses rhwp WebAssembly to produce one SVG per page. The reader filters those pages into image sources and lays them out in a React Native ScrollView. Its zoom and page controls work on the client.
 
-The image preview has no selectable text. The renderer estimates text widths, so line breaks may differ from Hancom Office. The static graphics subset can omit document content. Every page is prepared up front.
+The image preview has no selectable text. The renderer estimates text widths, so line breaks may differ from Hancom Office. Pictures embedded in the document are shown. Gradients, patterns and other unsupported graphics are left out. Every page is prepared when the document opens, one page at a time.
 
 ## License
 

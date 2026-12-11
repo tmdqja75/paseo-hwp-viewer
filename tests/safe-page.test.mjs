@@ -106,3 +106,35 @@ test('a page that cannot be previewed becomes a placeholder of the same size', (
   assert.ok(fallback.width > 700 && fallback.height > 1000);
   assert.deepEqual(previewPage(wrap('<text>ok</text>'), 1), safePage(wrap('<text>ok</text>')));
 });
+
+test('keeps pictures embedded as base64 rasters and drops every other picture source', () => {
+  const png = 'data:image/png;base64,iVBORw0KGgo=';
+  const clean = output(wrap(`<g transform="translate(5 5)"><image x="0" y="0" width="40" height="30" preserveAspectRatio="none" href="${png}"/></g>
+    <image href="data:image/svg+xml;base64,PHN2Zy8+"/><image href="https://fixture/a.png"/><image href="data:image/png;base64,a b"/>
+    <image xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="${png}"/><image href="${png}" preserveAspectRatio="url(x)" onload="fixture"/>`));
+  assert.ok(clean.includes(`<image x="0" y="0" width="40" height="30" preserveAspectRatio="none" href="${png}">`));
+  assert.equal(clean.match(/<image/g).length, 2);
+  assert.doesNotMatch(clean, /svg\+xml|https|a b|xlink|url\(x\)|onload/);
+});
+
+test('pictures inserted by rhwp survive HWP and HWPX round trips', async () => {
+  const { initSync, HwpDocument } = await import('@rhwp/core');
+  const { readFileSync } = await import('node:fs');
+  globalThis.measureTextWidth = (_font, text) => text.length * 10;
+  initSync({ module: readFileSync(new URL('../node_modules/@rhwp/core/rhwp_bg.wasm', import.meta.url)) });
+  // 1x1 PNG
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
+  const doc = HwpDocument.createEmpty();
+  try {
+    doc.createBlankDocument();
+    doc.insertPicture(0, 0, 0, '', png, 3000, 3000, 1, 1, 'png', 'dot');
+    for (const bytes of [doc.exportHwp(), doc.exportHwpx()]) {
+      const reopened = new HwpDocument(bytes);
+      try { assert.match(output(reopened.renderPageSvg(0)), /<image [^>]*href="data:image\/png;base64,/); }
+      finally { reopened.free(); }
+    }
+  } finally {
+    doc.free();
+    delete globalThis.measureTextWidth;
+  }
+});
